@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { Repository } from "typeorm";
 import { PostEntity, ProfileEntity, TagEntity } from "./user-relations.entity.js";
@@ -17,6 +17,25 @@ export class UsersService {
 
   findAll() {
     return this.usersRepository.find({ order: { id: "ASC" } });
+  }
+
+  async create(name: string) {
+    const user = this.usersRepository.create({ name });
+    const saved = await this.usersRepository.save(user);
+    return { id: saved.id, name: saved.name };
+  }
+
+  async update(id: string, name: string) {
+    const result = await this.usersRepository.update(id, { name });
+    if (result.affected !== 1) {
+      throw new NotFoundException("User not found.");
+    }
+    return { id, name };
+  }
+
+  async remove(id: string) {
+    const result = await this.usersRepository.delete(id);
+    return result.affected === 1;
   }
 
   findProfile(userId: string) {

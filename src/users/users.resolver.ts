@@ -1,4 +1,14 @@
-import { Parent, Query, ResolveField, Resolver } from "@nestjs/graphql";
+import { BadRequestException, ParseUUIDPipe } from "@nestjs/common";
+import {
+  Args,
+  ID,
+  Mutation,
+  Parent,
+  Query,
+  ResolveField,
+  Resolver,
+} from "@nestjs/graphql";
+import { CreateUserInput, UpdateUserInput } from "./user.input.js";
 import { Post, Profile, Tag, User } from "./user.model.js";
 import { UsersService } from "./users.service.js";
 
@@ -10,6 +20,32 @@ export class UsersResolver {
   async findAll(): Promise<User[]> {
     const users = await this.usersService.findAll();
     return users.map(({ id, name }) => ({ id, name }));
+  }
+
+  @Mutation(() => User)
+  createUser(@Args("input") input: CreateUserInput) {
+    return this.usersService.create(input.name);
+  }
+
+  @Mutation(() => User)
+  updateUser(
+    @Args("id", { type: () => ID }, new ParseUUIDPipe({ version: "4" }))
+    id: string,
+    @Args("input") input: UpdateUserInput,
+  ) {
+    if (input.name === undefined) {
+      throw new BadRequestException("Provide a name to update.");
+    }
+
+    return this.usersService.update(id, input.name);
+  }
+
+  @Mutation(() => Boolean)
+  removeUser(
+    @Args("id", { type: () => ID }, new ParseUUIDPipe({ version: "4" }))
+    id: string,
+  ) {
+    return this.usersService.remove(id);
   }
 
   @ResolveField(() => Profile, { nullable: true })

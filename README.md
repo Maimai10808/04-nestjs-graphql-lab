@@ -138,6 +138,37 @@ curl -sS http://127.0.0.1:3104/graphql \
 
 观察两次请求各自产生的 SQL。基础查询只读 `users` 一次。用这组种子数据查询上面的嵌套字段时，实测执行 7 条 SELECT，包括 1 条用户查询、2 条资料查询、2 条文章查询和 2 条标签查询。数据量增加时，逐条读取关联会产生 N+1 查询，后面的课程会练习批量读取。
 
+## 第四课 · Mutation 与输入校验
+
+`createUser`、`updateUser` 和 `removeUser` 由 TypeORM 写入 PostgreSQL。沿用第二课的 Docker 和 `DATABASE_URL` 配置。在现有练习库上继续时，停止 Nest，再执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm db:migrate` 和 `pnpm start`。
+
+`CreateUserInput` 会先去掉名字首尾的空白，再校验是否为 1 到 100 个字符。`UpdateUserInput` 用 `PartialType` 将字段设为可省略。当前只有 `name` 可以修改，所以空对象由 Resolver 拒绝，显式的 `null` 由 `ValidationPipe` 拒绝。更新和删除的 `id` 必须是 UUID v4。
+
+另开终端定义一个发送 GraphQL 请求的函数。创建成功后，复制返回的 `id` 用于后续验证。
+
+```sh
+lesson_graphql() {
+  node -e 'const [query, id] = process.argv.slice(1); console.log(JSON.stringify({ query, variables: { id } }));' "$@" |
+    curl -sS http://127.0.0.1:3104/graphql \
+      -H 'Content-Type: application/json' --data-binary @-
+  printf '\n'
+}
+
+lesson_graphql 'mutation { createUser(input: { name: "  Ada Lovelace  " }) { id name } }'
+
+lesson_user_id='替换成上一步返回的 id'
+lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: {}) { id name } }' "$lesson_user_id"
+lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: null }) { id name } }' "$lesson_user_id"
+lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' "$lesson_user_id"
+
+lesson_remove='mutation($id: ID!) { removeUser(id: $id) }'
+lesson_graphql "$lesson_remove" "$lesson_user_id"
+lesson_graphql "$lesson_remove" "$lesson_user_id"
+lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' "$lesson_user_id"
+```
+
+创建应返回 `Ada Lovelace`。空更新和 `null` 应返回 `errors`，随后有效更新应返回 `Ada Byron`。首次删除应返回 `true`，重复删除应返回 `false`。最后一次更新针对已删除的用户，Service 抛出 `NotFoundException`，当前 Apollo 响应中的 `extensions.code` 为 `INTERNAL_SERVER_ERROR`。第五课会处理这个错误码的映射。
+
 ## 每课的工作方式
 
 1. 在聊天中阅读对应的课程片段和可取得的源码，讲解请求链路，给出本课可运行代码和验收命令。
@@ -147,3 +178,5 @@ curl -sS http://127.0.0.1:3104/graphql \
 第二课已落地，类型检查、构建、迁移重跑、Seed 重跑、GraphQL 查询及 API 重启后的数据持久化均已在 PostgreSQL 17 上验证。
 
 第三课已在独立的 PostgreSQL 17 上验证，覆盖从第二课升级、重复 Seed、GraphQL 关联查询以及回滚第三课迁移后保留用户记录。
+
+第四课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了创建、更新、删除和重复删除。输入校验覆盖缺失名字、空白、超长、空更新、显式 `null`、无效 UUID 和未声明字段。也验证了更新不存在的用户时的错误响应，以及删除用户时级联清理资料、文章和文章标签关联。
