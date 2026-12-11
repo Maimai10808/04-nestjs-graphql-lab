@@ -1,116 +1,34 @@
 # 04 · NestJS GraphQL Lab
 
-工程学习目录 `engineering-lab/backend` 下的独立项目。以用户、资料、文章和标签为示例，练习怎样设计 GraphQL 契约、组织 NestJS 业务代码、访问 PostgreSQL，以及测试 API 的权限和错误行为。
+用一个用户、资料、文章和标签的 API，完整练习 NestJS GraphQL 的七个阶段。从 Code First 的第一个查询出发，接入 PostgreSQL，逐步完成关联查询、数据写入、错误处理、JWT 鉴权、游标分页和批量加载。仓库当前是第七课完成版，可以直接启动、动手验证，也可以按提交顺序回看每一课。
 
-## 课程参考
+课程前六课参考 Sakura Dev，第七课是本项目的工程练习。本地课程到第七课收尾。 [GraphQL with NestJS Crash Course](https://www.youtube.com/watch?v=dP_QfmnghnQ) · [课程源码](https://github.com/vahid-nejad/nestjs-graphql-course/tree/d1e53f21e9b032fe354aae830809548293b31d5c) · [GraphQL Authentication & Role-Based Authorization in NestJS](https://www.youtube.com/watch?v=j4h43YJv4Og)
 
-Sakura Dev 的上集使用 NestJS、Apollo、GraphQL Code First、TypeORM 和 PostgreSQL。视频从 Schema 和 Resolver 起步，随后加入关联字段、参数校验、异常处理及用户的创建、修改和删除。后续视频单独讲认证与角色授权。第七课是本 Lab 的工程练习。 [GraphQL with NestJS Crash Course](https://www.youtube.com/watch?v=dP_QfmnghnQ) · [GraphQL Authentication & Role-Based Authorization in NestJS](https://www.youtube.com/watch?v=j4h43YJv4Og)
+## 1. 启动项目
 
-## 学习顺序
+在 `04-nestjs-graphql-lab` 根目录执行。复验使用 Node.js 24、pnpm 12 和 PostgreSQL 17。以下命令在 Docker 中启动单独的演示库，并随机分配一个仅本机可访问的端口。
 
-| 课次 | 主题 | 实现与验收 | 视频参考 |
-| --- | --- | --- | --- |
-| 1 | Code First 与请求链路 | 用内存数据跑通 `users`。比较两个字段选择，并验证请求未知字段时返回 GraphQL 校验错误。 | [3:20 Schema](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=200s) · [13:57 Resolver](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=837s) |
-| 2 | TypeORM 与 PostgreSQL | 接入本地数据库、迁移和种子数据。把持久化实体与 API 输出类型分开，验证重启后能读到相同数据。 | [17:40 Object Types](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1060s) |
-| 3 | 关联与字段解析 | 建模 User、Profile、Post、Tag，理解 `@ResolveField` 和 `@Parent`。验证仅查用户和查询关联数据的区别。 | [27:48 Nested Objects](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1668s) · [31:34 ResolveField](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1894s) |
-| 4 | Mutation 与输入校验 | 做用户创建、修改和删除，理解 `@InputType`、`PartialType` 与 `ValidationPipe`。验证无效输入拒绝和局部更新。 | [44:08 Mutations](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2648s) · [48:53 Validation](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2933s) |
-| 5 | GraphQL 错误处理 | 区分 Schema 校验、输入错误、资源不存在和数据库异常，验证响应的 `errors` 与 `extensions.code`。 | [38:49 Exception Filters](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2329s) |
-| 6 | 认证与角色授权 | 把 JWT、GraphQL Context、Guard 和 `me` 串起来。验证缺少凭据、令牌过期与普通用户访问管理员操作。 | [认证与授权专集](https://www.youtube.com/watch?v=j4h43YJv4Og) |
-| 7 | 分页、查询次数和端到端测试 | 加入稳定分页，测量嵌套查询的 SQL 次数，按实测结果引入批量加载。用 E2E 测试覆盖主流程。 | Lab 扩展练习 |
-
-## 第一课 · 一个查询走完整条链路
-
-从课程的第一个 Resolver 入手，理解 `@ObjectType` 和 `@Field` 怎样声明输出结构，`@Query` 怎样绑定查询入口，以及 Resolver 怎样调用 Service。这里的 `UsersResolver.findAll()` 对外注册为 `users` 查询，和 Autospace 的 `CompaniesResolver.myCompany()` 一样，把取数据交给 Service。 [Sakura Dev 首集源码](https://github.com/vahid-nejad/nestjs-graphql-course/tree/d1e53f21e9b032fe354aae830809548293b31d5c)
-
-第一课使用 pnpm、NestJS、TypeScript 和 Apollo 的 Code First 模式。提交 `612c246` 中的 Service 使用内存数据，用来观察查询字段选择和 Schema 校验。
-
-| 文件 | 职责 |
-| --- | --- |
-| `src/main.ts` | 启动 Nest 应用 |
-| `src/app.module.ts` | 配置 Apollo 和 `/graphql`，加载用户模块 |
-| `src/users/users.module.ts` | 注册 Resolver 和 Service |
-| `src/users/user.model.ts` | 定义 GraphQL `User` 的 `id`、`name` |
-| `src/users/users.resolver.ts` | 声明 `users` 查询，调用 Service |
-| `src/users/users.service.ts` | 返回第一课的内存数据 |
-
-## 第二课 · TypeORM 与 PostgreSQL
-
-`UsersService` 通过 TypeORM Repository 从 PostgreSQL 读取用户。GraphQL 的 `users { id name }` 保留原有字段和类型，`id` 的具体值变成 UUID 字符串。Entity 还把 `createdAt` 映射到数据库列 `created_at`。
-
-`db:migrate` 执行尚未记录的迁移，第一次运行会创建 `users` 表。应用启动时关闭自动同步。`db:seed` 插入 Nina 和 Drew，每个用户使用固定 ID，遇到已存在的记录就跳过，重复运行会保留已有修改。
-
-### 启动
-
-在项目根目录使用 Node.js 24、pnpm 12 和 Docker。以下命令创建一个独立的 PostgreSQL 17 容器，并为数据库分配本地端口。
+**终端 A** 启动数据库、运行迁移和种子，再启动 NestJS。
 
 ```sh
-docker run --detach --rm --name graphql-lab-lesson2-db \
+docker run --detach --rm --name graphql-lab-readme-db \
   --publish 127.0.0.1::5432 \
   --env POSTGRES_USER=lab \
   --env POSTGRES_PASSWORD=lab \
   --env POSTGRES_DB=graphql_lab \
   postgres:17
 
-until docker exec graphql-lab-lesson2-db \
+until docker exec graphql-lab-readme-db \
   pg_isready -h 127.0.0.1 -U lab -d graphql_lab >/dev/null 2>&1; do
   sleep 1
 done
 
-lesson_db_address="$(docker port graphql-lab-lesson2-db 5432/tcp)"
-export DATABASE_URL="postgresql://lab:lab@${lesson_db_address}/graphql_lab"
-export JWT_SECRET="${JWT_SECRET:-$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')}"
+lab_db_address="$(docker port graphql-lab-readme-db 5432/tcp)"
+export DATABASE_URL="postgresql://lab:lab@${lab_db_address}/graphql_lab"
+export JWT_SECRET="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')"
 
 pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm build
-pnpm db:migrate
-pnpm db:seed
-pnpm start
-```
-
-### 验证查询与持久化
-
-服务默认监听 `http://127.0.0.1:3104`。以下请求是第二课的匿名查询示例。用当前版本复验时，先按第六课登录，再为请求添加 `-H "Authorization: Bearer $lesson_token"`。
-
-```sh
-curl -sS http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { id } }"}'
-
-curl -sS http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { id name } }"}'
-
-curl -si http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { createdAt } }"}'
-```
-
-前两个请求实测返回 HTTP 200，各自只包含查询选中的字段。第三个请求在 Schema 校验阶段返回 HTTP 400 和 `GRAPHQL_VALIDATION_FAILED`。
-
-直接在演示库修改 Nina 的名字，确认表中有两条记录。
-
-```sh
-docker exec graphql-lab-lesson2-db \
-  psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
-  -c "UPDATE users SET name = 'Nina updated'
-      WHERE id = '00000000-0000-4000-8000-000000000001';"
-
-docker exec graphql-lab-lesson2-db \
-  psql -U lab -d graphql_lab -Atc "SELECT count(*) FROM users;"
-```
-
-回到第一个终端，按 `Ctrl+C` 停止 Nest，保留数据库容器。在同一个终端重跑 `pnpm db:migrate`、`pnpm db:seed` 和 `pnpm start`。迁移应报告没有待执行的版本，再查 `users { id name }` 应读到 `Nina updated`，总行数仍为两行。
-
-练习结束后，停止 Nest，再执行 `docker stop graphql-lab-lesson2-db` 清理本次的临时数据库。
-
-## 第三课 · 关联与字段解析
-
-一个用户最多有一份资料，可以写多篇文章。文章和标签通过 `post_tags` 建立多对多关系。GraphQL 的 `@ResolveField()` 声明如何读取关联字段，`@Parent()` 提供上一层用户或文章的 ID。只有请求了对应的关联字段，GraphQL 才会执行其 Resolver。
-
-沿用第二课的 Docker 启动和环境变量配置。若 Nest 正在运行，先停止它并保留数据库。在项目根目录执行以下命令，让应用输出 SQL 日志。
-
-```sh
+pnpm format:check
 pnpm typecheck
 pnpm build
 pnpm db:migrate
@@ -118,185 +36,161 @@ pnpm db:seed
 DB_LOG_QUERIES=1 pnpm start
 ```
 
-另开一个终端，依次发送基础查询和嵌套查询。以下是第三课的匿名请求，用当前版本复验时按第六课添加 Bearer 请求头。
+API 地址为 `http://127.0.0.1:3104/graphql`。迁移需要先构建。首次迁移建立表和约束，再次运行应提示没有待执行迁移。Seed 可以重复运行，按固定 ID 保留已有记录。重启 Nest 时在原终端执行最后一行即可，原有数据库和 JWT 密钥会继续生效。日常练习可以省略 `DB_LOG_QUERIES=1`。
+
+## 2. 登录并执行第一个查询
+
+**终端 B** 定义一个 shell 函数。第一个参数是 GraphQL 文档，第二个参数是可选的 JSON 变量。设置 `LAB_ACCESS_TOKEN` 后，函数会随请求发送 Bearer 令牌。
 
 ```sh
-curl -sS http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { id name } }"}'
+export LAB_GRAPHQL_URL="${LAB_GRAPHQL_URL:-http://127.0.0.1:3104/graphql}"
 
-curl -sS http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { name profile { displayName } posts { title tags { name } } } }"}'
-```
-
-在新库运行 Seed 后，基础查询应返回 Nina 和 Drew。嵌套查询应得到以下关联数据。
-
-| 用户 | 资料 | 文章与标签 |
-| --- | --- | --- |
-| Nina | `Nina Chen` | `GraphQL in NestJS` 有 `GraphQL`、`PostgreSQL` 两个标签，`Reading from PostgreSQL` 有 `PostgreSQL` 标签 |
-| Drew | `null` | `[]` |
-
-观察两次请求各自产生的 SQL。第三课版本的基础查询读取 `users` 一次。用这组种子数据查询上面的嵌套字段时，实测执行 7 条 SELECT，包括 1 条用户查询、2 条资料查询、2 条文章查询和 2 条标签查询。第六课版本还会查询认证账号。数据量增加时，逐条读取关联会产生 N+1 查询，后面的课程会练习批量读取。
-
-## 第四课 · Mutation 与输入校验
-
-`createUser`、`updateUser` 和 `removeUser` 由 TypeORM 写入 PostgreSQL。沿用第二课的 Docker 和环境变量配置。在现有练习库上继续时，停止 Nest，再执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm db:migrate`、`pnpm db:seed` 和 `pnpm start`。
-
-`CreateUserInput` 会先去掉名字首尾的空白，再校验是否为 1 到 100 个字符。`UpdateUserInput` 用 `PartialType` 将字段设为可省略。当前只有 `name` 可以修改，所以空对象由 Resolver 拒绝，显式的 `null` 由 `ValidationPipe` 拒绝。更新和删除的 `id` 必须是 UUID v4。
-
-另开终端定义一个发送 GraphQL 请求的函数。第四课版本允许匿名调用，用当前版本复验时，把第六课取得的管理员令牌赋给 `lesson_token`。创建成功后，复制返回的 `id` 用于后续验证。
-
-```sh
-lesson_graphql() {
-  node -e 'const [query, id] = process.argv.slice(1); console.log(JSON.stringify({ query, variables: { id } }));' "$@" |
-    curl -sS http://127.0.0.1:3104/graphql \
+gql() {
+  node -e 'const [query, variables = "{}"] = process.argv.slice(1); console.log(JSON.stringify({ query, variables: JSON.parse(variables) }));' "$@" |
+    curl -sS -w '\n' "$LAB_GRAPHQL_URL" \
       -H 'Content-Type: application/json' \
-      -H "Authorization:${lesson_token:+ Bearer $lesson_token}" \
+      -H "Authorization:${LAB_ACCESS_TOKEN:+ Bearer $LAB_ACCESS_TOKEN}" \
       --data-binary @-
-  printf '\n'
 }
 
-lesson_graphql 'mutation { createUser(input: { name: "  Ada Lovelace  " }) { id name } }'
+gql_token() {
+  node -e 'const response = JSON.parse(require("node:fs").readFileSync(0, "utf8")); const token = response.data?.login?.accessToken; if (!token) { console.error(response.errors); process.exit(1); } console.log(token);'
+}
 
-lesson_user_id='替换成上一步返回的 id'
-lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: {}) { id name } }' "$lesson_user_id"
-lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: null }) { id name } }' "$lesson_user_id"
-lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' "$lesson_user_id"
+LAB_ADMIN_TOKEN="$(gql 'mutation { login(input: { email: "nina@example.test", password: "Nina-Lab-Password-06" }) { accessToken } }' | gql_token)"
+LAB_USER_TOKEN="$(gql 'mutation { login(input: { email: "drew@example.test", password: "Drew-Lab-Password-06" }) { accessToken } }' | gql_token)"
 
-lesson_remove='mutation($id: ID!) { removeUser(id: $id) }'
-lesson_graphql "$lesson_remove" "$lesson_user_id"
-lesson_graphql "$lesson_remove" "$lesson_user_id"
-lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' "$lesson_user_id"
+LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql '{ me { id name role } }'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql '{ me { id name role } }'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql '{ users { id } }'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql '{ users { id name } }'
 ```
 
-创建应返回 `Ada Lovelace`。空更新和 `null` 应返回 `errors`，随后有效更新应返回 `Ada Byron`。首次删除应返回 `true`，重复删除应返回 `false`。最后一次更新时，Service 会抛出 `NotFoundException`。第四课版本的默认错误码为 `INTERNAL_SERVER_ERROR`，第五课将此异常映射为 `NOT_FOUND`。
+Nina 是 `ADMIN`，Drew 是 `USER`，两者都是 Seed 带入的演示账号。令牌有效期为 15 分钟，到期可以重新运行对应的登录命令。两次 `users` 查询分别返回每行的 `id` 和 `id name`，Service 的基础查询一致。可以对照终端 A 的 SQL 日志，观察 GraphQL 响应字段和数据库投影由不同层控制。
 
-## 第五课 · GraphQL 错误处理
+## 3. 源码学习路线
 
-沿用第二课的数据库启动与种子数据，重新构建并启动 Nest。收到 GraphQL 响应时，结合 HTTP 状态、`errors[].extensions.code` 和 `data` 判断结果。这些错误在本项目中的响应如下。
+从表中的推荐文件进入，配合第四节的练习观察请求结果。提交号对应每课结束时的代码，运行 `git show 612c246:src/users/users.service.ts` 可以查看第一课的内存数据实现。当前目录的同名文件已经演进到最终版。
 
-| 场景 | HTTP | `extensions.code` |
-| --- | --- | --- |
-| 查询语法不完整 | 400 | `GRAPHQL_PARSE_FAILED` |
-| 查询 Schema 中未声明的字段 | 400 | `GRAPHQL_VALIDATION_FAILED` |
-| 变量 `input` 省略必填的 `name` | 400 | `BAD_USER_INPUT` |
-| 名字为空白、UUID 无效或更新内容为空 | 200 | `BAD_REQUEST` |
-| 更新不存在的用户 | 200 | `NOT_FOUND` |
-| PostgreSQL 查询失败 | 200 | `INTERNAL_SERVER_ERROR` |
+| 课次 | 主题 | 推荐阅读与观察 | 提交与课程 |
+| --- | --- | --- | --- |
+| 1 | Code First 与第一个 Resolver | 读 [AppModule](src/app.module.ts)、[User 模型](src/users/user.model.ts) 和 [UsersResolver](src/users/users.resolver.ts)。用 `@ObjectType`、`@Field`、`@Query` 从 TypeScript 生成 Schema。比较 `users { id }` 和 `users { id name }`。 | `612c246` · [3:20 Schema](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=200s) · [13:57 Resolver](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=837s) |
+| 2 | TypeORM 与 PostgreSQL | 读 [数据库配置](src/database/options.ts)、[User Entity](src/users/user.entity.ts)、[UsersService](src/users/users.service.ts) 和 [迁移目录](src/database/migrations)。跟踪一次 `Repository.find()`，修改数据、重启 API 后再读。 | `f72148b` · [17:40 Object Types](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1060s) |
+| 3 | 关联与字段解析 | 读 [关联 Entity](src/users/user-relations.entity.ts) 和 [字段 Resolver](src/users/users.resolver.ts)。用 `@Parent()` 获取父级 ID，按请求加载 Profile、Post 和 Tag。 | `01fcc4e` · [27:48 Nested Objects](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1668s) · [31:34 ResolveField](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=1894s) |
+| 4 | Mutation 与输入校验 | 读 [输入类型](src/users/user.input.ts)、[ValidationPipe](src/main.ts) 和 [写入方法](src/users/users.service.ts)。跟踪创建、更新、删除，比较省略字段、显式 `null` 与空字符串。 | `9264391` · [44:08 Mutations](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2648s) · [48:53 Validation](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2933s) |
+| 5 | GraphQL 错误处理 | 读 [Exception Filter](src/graphql/graphql-exception.filter.ts) 和 [Apollo 配置](src/app.module.ts)。定位错误发生在 Schema 校验、Resolver 执行还是数据库访问。 | `039d652` · [38:49 Exception Filters](https://www.youtube.com/watch?v=dP_QfmnghnQ&t=2329s) |
+| 6 | 认证与角色授权 | 读 [AuthResolver 与 JWT 配置](src/auth/auth.module.ts)、[AuthService](src/auth/auth.service.ts) 和 [Guards](src/auth/auth.guards.ts)。用两个账号验证 `me`、读操作和管理员写入。 | `a5bb7b7` · [认证与授权专集](https://www.youtube.com/watch?v=j4h43YJv4Og) |
+| 7 | 游标分页、DataLoader 和 E2E | 读 [分页参数与响应](src/users/users-page.model.ts)、[分页查询](src/users/users.service.ts)、[DataLoader](src/users/users.loaders.ts) 和 [E2E](test/users.e2e.mjs)。用 SQL 日志验证嵌套查询次数。 | `90fa7e8` · Lab 工程练习 |
 
-在第四课定义的 `lesson_graphql` 函数所在的终端运行以下请求。用当前版本复验时，给 `lesson_token` 设置管理员令牌，让 Mutation 通过角色校验。单独的 curl 示例传入 `input` 变量，以观察变量校验。
+### 一次 GraphQL 请求经过哪些层
+
+1. [AppModule](src/app.module.ts) 注册 TypeORM、Apollo 和用户模块。Nest 启动时根据 GraphQL 装饰器生成 Schema，并挂载 `POST /graphql`。
+2. Apollo 先解析请求和验证 Schema。开始执行后，受保护的 Resolver 由 Guard 读取 GraphQL Context 里的 HTTP 请求，验证 JWT，并从数据库读取当前账号角色。
+3. 根 Resolver 接收参数并调用 Service。Service 通过 TypeORM Repository 做排序、分页、写入和按 ID 批量读取。基础 `users` 一次读取用户列表，GraphQL 按客户端选择的字段组装结果。
+4. 请求包含 `profile`、`posts` 或 `tags` 时，GraphQL 调用相应的字段 Resolver。字段 Resolver 用父级 ID 调用本次请求的 DataLoader，再由 Service 批量查询关联。
+5. 客户端从 `data` 读结果。执行失败时结合 `errors[].path` 和 `errors[].extensions.code` 判断哪一个字段出错。
+
+GraphQL 模型维护 API 字段，TypeORM Entity 维护数据表映射。数据库里的 `created_at` 用于持久化，当前 `User` Schema 没有暴露 `createdAt`。数据关系包括 User 与 Profile 的一对一、User 与 Post 的一对多、Post 与 Tag 通过 `post_tags` 的多对多。删除用户会级联删除资料、文章、文章标签关联和登录账号，公用标签仍保留。
+
+## 4. 跟着当前版本动手
+
+以下命令沿用终端 B 的 `gql` 函数和令牌。先用新库的 Seed 复验分页和自动测试，再用管理员执行写入练习。
+
+### 读关联与翻页
 
 ```sh
-lesson_graphql '{ users {'
-lesson_graphql '{ users { unknownField } }'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql '{ users { name profile { displayName } posts { title tags { name } } } }'
 
-curl -si http://127.0.0.1:3104/graphql \
-  -H 'Content-Type: application/json' \
-  --data '{"query":"mutation($input: CreateUserInput!) { createUser(input: $input) { id } }","variables":{"input":{}}}'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql '{ usersPage(first: 1) { items { id name } nextCursor } }'
 
-lesson_graphql 'mutation { createUser(input: { name: "   " }) { id } }'
-lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada" }) { id } }' \
-  '00000000-0000-4000-8000-000000000099'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql \
+  'query($after: ID!) { usersPage(first: 1, after: $after) { items { id name } nextCursor } }' \
+  '{"after":"00000000-0000-4000-8000-000000000001"}'
 ```
 
-前三类错误由 GraphQL 在执行操作前处理。进入 Nest 的执行流程后，Exception Filter 会把参数校验和业务异常转成 GraphQL 错误。DTO 校验的具体原因可以通过 `extensions.details` 查看。
+Nina 的资料为 `Nina Chen`，有两篇文章。Drew 的 `profile` 是 `null`，`posts` 是 `[]`。在初始 Seed 上，第一页返回 Nina，并给出与上面 `after` 相同的游标。第二页返回 Drew，`nextCursor` 为 `null`。分页按 UUID 升序，`first` 默认 10，范围 1 到 50。Service 多取一条判断是否还有下一页，客户端把 `nextCursor` 传给下一次请求的 `after`。末页和空页的游标都是 `null`。
 
-`errors[].path` 标出执行失败的位置。例如 `["users", 0, "profile"]` 指向第一条用户记录的资料字段。该字段允许为空，所以资料查询失败时，响应仍可返回用户姓名，出错的 `profile` 为 `null`，同时带有 `errors`。如果根字段 `users` 查询失败，由于它不可为空，响应的 `data` 为 `null`。
+读取关联的三个 Loader 分别按用户 ID 批量取资料和文章、按文章 ID 批量取标签。它们只在当前 HTTP 请求内复用结果。把 `tags { name }` 写两次并为第二次加上别名 `again: tags { name }`，可在 SQL 日志中观察到同一次请求只发出一条标签查询。
 
-数据库错误统一返回 `Internal server error.`。过滤器在服务端记录 SQLSTATE，客户端错误体保留路径和错误码，并省略 SQL 文本、参数和堆栈。
+### 写数据与验证角色
 
-## 第六课 · 认证与角色授权
-
-沿用第二课的 Docker 和环境变量配置。已有练习库可以继续使用，先停止 Nest，然后运行构建、迁移和 Seed。`JWT_SECRET` 至少需要 32 字节，用同一个密钥重启时可以继续使用尚未过期的令牌。
-
-```sh
-export JWT_SECRET="${JWT_SECRET:-$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')}"
-pnpm install --frozen-lockfile
-pnpm build
-pnpm db:migrate
-pnpm db:seed
-pnpm start
-```
-
-迁移创建 `auth_accounts`，Seed 为 Nina 和 Drew 添加演示账号，数据库保存密码哈希。用第四课的 `lesson_graphql` 函数分别登录，取响应中的 `data.login.accessToken`。
-
-```sh
-lesson_graphql 'mutation { login(input: { email: "nina@example.test", password: "Nina-Lab-Password-06" }) { accessToken } }'
-lesson_graphql 'mutation { login(input: { email: "drew@example.test", password: "Drew-Lab-Password-06" }) { accessToken } }'
-
-nina_token='替换成 Nina 的 accessToken'
-drew_token='替换成 Drew 的 accessToken'
-lesson_token="$nina_token" lesson_graphql '{ me { id name role } }'
-lesson_token="$drew_token" lesson_graphql '{ me { id name role } }'
-lesson_token="$drew_token" lesson_graphql '{ users { id name profile { displayName } } }'
-```
-
-Nina 的角色是 `ADMIN`，Drew 的角色是 `USER`。两个角色都能查询 `me` 和 `users`。设置 `lesson_token="$nina_token"` 后可复用第四课的创建、更新和删除示例。同样的操作用 Drew 的令牌会返回 `FORBIDDEN`。
-
-| 场景 | `errors[].extensions.code` |
+| 操作 | 凭据 |
 | --- | --- |
-| 邮箱或密码错误 | `UNAUTHENTICATED` |
-| 受保护的操作缺少 Bearer 令牌，或令牌无效、已过期 | `UNAUTHENTICATED` |
-| 登录正常，角色权限不足 | `FORBIDDEN` |
-
-执行 `lesson_token="" lesson_graphql '{ me { id } }'` 可验证缺少令牌。令牌有效期为 15 分钟，过期后重发查询也会收到 `UNAUTHENTICATED`。这些错误出现在 HTTP 200 响应的 `errors` 数组中。
-
-Guard 在每次请求中用 JWT 的 `sub` 从数据库读取当前账号和角色。在临时练习库运行以下命令把 Nina 降为 `user`，然后用原令牌查询 `me` 和尝试创建用户。预期角色变为 `USER`，创建返回 `FORBIDDEN`。验证完成后把角色恢复为 `admin`。
+| `login(input)` | 公开，提交邮箱和密码 |
+| `me`、`users`、`usersPage` | `USER` 或 `ADMIN` 的 Bearer 令牌 |
+| `createUser`、`updateUser`、`removeUser` | `ADMIN` 的 Bearer 令牌 |
 
 ```sh
-docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
-  -c "UPDATE auth_accounts SET role = 'user' WHERE email = 'nina@example.test';"
-lesson_token="$nina_token" lesson_graphql '{ me { id name role } }'
-lesson_token="$nina_token" lesson_graphql 'mutation { createUser(input: { name: "Ada" }) { id } }'
-docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
-  -c "UPDATE auth_accounts SET role = 'admin' WHERE email = 'nina@example.test';"
+lab_create='mutation { createUser(input: { name: "  Ada Lovelace  " }) { id name } }'
+LAB_ACCESS_TOKEN="$LAB_USER_TOKEN" gql "$lab_create"
+
+lab_created="$(LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql "$lab_create")"
+printf '%s\n' "$lab_created"
+lab_id="$(printf '%s' "$lab_created" |
+  node -e 'console.log(JSON.parse(require("node:fs").readFileSync(0, "utf8")).data.createUser.id)')"
+lab_vars="$(printf '{"id":"%s"}' "$lab_id")"
+
+LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql \
+  'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' \
+  "$lab_vars"
+
+lab_remove='mutation($id: ID!) { removeUser(id: $id) }'
+LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql "$lab_remove" "$lab_vars"
+LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql "$lab_remove" "$lab_vars"
 ```
 
-## 第七课 · 分页、查询次数和端到端测试
+Drew 的写入返回 `FORBIDDEN`。Nina 能创建用户记录，名字会去掉首尾空格，随后可修改和删除。首次删除返回 `true`，重复删除返回 `false`。本项目的 `createUser` 只写用户档案，登录账号和密码哈希单独存放在 `auth_accounts`。Seed 创建两种账号。JWT 用 `sub` 标识用户，Guard 会在后续请求中按数据库里的当前角色授权。
 
-`usersPage(first, after)` 需要 Bearer 令牌，`USER` 和 `ADMIN` 都可以查询。结果按用户 UUID 升序排列，`first` 默认 10，范围为 1 到 50。服务多取一条记录来判断还有没有下一页。有下一页时，`nextCursor` 为当前页最后一条记录的 ID，下一次把它传给 `after`。末页和空页的 `nextCursor` 为 `null`。
-
-按第六课获取 Drew 的令牌，使用第四课的函数逐页请求。
+### 读懂错误响应
 
 ```sh
-lesson_token="$drew_token" lesson_graphql '{ usersPage(first: 1) { items { id name } nextCursor } }'
-lesson_token="$drew_token" lesson_graphql 'query($id: ID!) { usersPage(first: 1, after: $id) { items { id name } nextCursor } }' \
-  '替换成第一页的 nextCursor'
+gql '{ users {'
+gql '{ users { createdAt } }'
+LAB_ACCESS_TOKEN='' gql '{ me { id } }'
+LAB_ACCESS_TOKEN="$LAB_ADMIN_TOKEN" gql 'mutation { createUser(input: { name: "   " }) { id } }'
 ```
 
-三个 DataLoader 分别按用户 ID 批量查资料和文章，按文章 ID 批量查标签。它们在一次 GraphQL 请求内合并同类查询，同一个 ID 通过别名重复读取时可以共享结果。下一次请求会创建新的 Loader。
+| 场景 | HTTP | `errors[].extensions.code` |
+| --- | --- | --- |
+| 查询语法错误 | 400 | `GRAPHQL_PARSE_FAILED` |
+| 请求 Schema 中未定义的字段 | 400 | `GRAPHQL_VALIDATION_FAILED` |
+| GraphQL 变量缺少必填输入字段 | 400 | `BAD_USER_INPUT` |
+| 名字非法、UUID 无效或提交空更新 | 200 | `BAD_REQUEST` |
+| 更新不存在的用户 | 200 | `NOT_FOUND` |
+| 登录失败，或令牌缺失、无效、过期 | 200 | `UNAUTHENTICATED` |
+| 已登录角色权限不足 | 200 | `FORBIDDEN` |
+| 数据库执行异常 | 200 | `INTERNAL_SERVER_ERROR` |
 
-### 运行 E2E 并查看 SQL
+执行阶段应同时检查 HTTP 响应、`data` 和 `errors`。例如 `errors[].path` 为 `["users", 0, "profile"]` 时，首条用户的可空资料字段可返回 `null`，姓名等字段继续返回。根字段 `users` 失败时，`data` 为 `null`。数据库错误在客户端显示 `Internal server error.`，服务端日志保留 SQLSTATE 供排查。
 
-按第二课的启动步骤创建一个新 PostgreSQL 容器，配置 `DATABASE_URL` 和 `JWT_SECRET`，运行安装、构建、迁移和 `pnpm db:seed`。在第一个终端以 `DB_LOG_QUERIES=1 pnpm start` 启动 API，另开终端从项目根目录运行测试。
+## 5. 自动测试与最终复验
+
+在终端 B 的项目根目录执行。E2E 会连接已启动的 Nest API，使用新库里的原始 Seed，检查分页边界、认证与参数校验、嵌套字段和别名结果。若 API 用自定义 `PORT` 启动，将 `TEST_GRAPHQL_URL` 指向对应的 `/graphql`。
 
 ```sh
 pnpm test:e2e
+# 示例：终端 A 使用 PORT=3105 启动时
+TEST_GRAPHQL_URL=http://127.0.0.1:3105/graphql pnpm test:e2e
 ```
 
-测试登录种子账号，对真实 API 检查分页边界、认证和参数校验，以及嵌套字段、重复标签和空关联。默认请求 `http://127.0.0.1:3104/graphql`。如果 API 使用 `PORT=3105` 启动，可运行 `TEST_GRAPHQL_URL=http://127.0.0.1:3105/graphql pnpm test:e2e`。
+打开 SQL 日志后，分别执行第二节的基础查询和第四节的完整关联查询，只统计各自一次 HTTP 请求期间的 SELECT。认证查询来自账号与用户读取。第七课对比第六课相同的两用户 Seed、同一条带资料、文章和标签的查询，业务 SELECT 从 7 条降到 4 条，认证 SELECT 均为 2 条。当前只查用户基础字段时是 1 条业务 SELECT 和 2 条认证 SELECT。
 
-观察第三课相同的 `users` 嵌套查询时，只统计该次请求的 SELECT。用同一套种子数据对比第六课基线与当前实现，业务查询实测从 7 条降到 4 条，认证查询均为 2 条。查询相同的分页数据时也是 4 条业务查询和 2 条认证查询。
+### 收尾复验 · 2026-12-11
 
-## 代码格式化
+在全新的 PostgreSQL 17.12 容器中测试 `main` 的第七课版本 `90fa7e8`。
 
-在项目根目录运行 `pnpm format` 自动格式化，或运行 `pnpm format:check` 检查格式。Prettier 覆盖 TypeScript、JavaScript、JSON 和 YAML，忽略生成产物和 `pnpm-lock.yaml`。
+| 检查 | 结果 |
+| --- | --- |
+| 工程命令 | 锁定依赖安装、`pnpm format:check`、`pnpm typecheck` 和 `pnpm build` 通过。需要应用格式时可运行 `pnpm format`。 |
+| 迁移与数据 | 3 个迁移在空库上执行成功，重跑无待执行迁移，Entity 与数据库无结构差异。Seed 重跑保留记录与密码哈希，重启 API 后读到此前写入的数据。 |
+| HTTP 与权限 | 实跑本 README 的登录、字段选择、关联读取、分页、写入和错误示例。额外验证错误密码、无效及过期 JWT、当前角色读取、删除账号关联后旧 JWT 失效。 |
+| 错误语义 | 语法、字段、变量、DTO 和资源不存在的错误码符合预期。临时模拟数据库错误后验证了客户端脱敏、部分数据、根字段失败、SQLSTATE 日志及数据库恢复。 |
+| E2E 与 SQL | 3 项 E2E 全部通过。实测完整关联查询为 4 条业务 SELECT 和 2 条认证 SELECT，同一请求内重复标签字段复用查询，下一次请求重新加载。 |
 
-## 每课的工作方式
+练习结束后，在终端 A 按 `Ctrl+C` 停止 API，再执行 `docker stop graphql-lab-readme-db` 清理这次的临时数据库。需要重新验证原始 Seed 时，从第一节创建新容器。
 
-1. 在聊天中阅读对应的课程片段和可取得的源码，讲解请求链路，给出本课可运行代码和验收命令。
-2. 收到落地指令后，在本目录实现本课并跑验收。
-3. 收到提交指令后，检查本课改动，独立提交，再进入下一课。
+## 6. 学完以后可以复用什么
 
-第二课已落地，类型检查、构建、迁移重跑、Seed 重跑、GraphQL 查询及 API 重启后的数据持久化均已在 PostgreSQL 17 上验证。
-
-第三课已在独立的 PostgreSQL 17 上验证，覆盖从第二课升级、重复 Seed、GraphQL 关联查询以及回滚第三课迁移后保留用户记录。
-
-第四课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了创建、更新、删除和重复删除。输入校验覆盖缺失名字、空白、超长、空更新、显式 `null`、无效 UUID 和未声明字段。也验证了更新不存在的用户时的错误响应，以及删除用户时级联清理资料、文章和文章标签关联。
-
-第五课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了错误码映射、数据库错误脱敏、字段失败时返回部分数据，以及数据库恢复后无需重启即可继续查询。
-
-第六课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了迁移升级、Seed 重跑、账号登录、令牌校验和角色授权。数据库角色变更会立即影响已有令牌的权限，删除用户后原令牌也会失去访问权限。
-
-第七课通过格式检查、类型检查和构建，独立 PostgreSQL 17.12 上的 3 项 E2E 均通过。SQL 日志也验证了别名复用同一条标签查询，以及再次发送 HTTP 请求时会创建新的 Loader。
+- 新加一个 GraphQL 资源时，先定 Schema、读写入口和权限，再将数据库操作放入 Service。只有客户端请求关联字段时，才经字段 Resolver 按父级 ID 加载。
+- 遇到慢查询时，先量一次 HTTP 请求中的数据库查询次数，再决定是否分页或批量加载。用同一份数据对比改动前后的结果和 SQL。
+- 写回归测试时，用实际 HTTP 请求覆盖返回字段、权限拒绝、输入错误、关联为空和数据库异常。这个 Lab 的验收范围是本地 API 和 PostgreSQL。
