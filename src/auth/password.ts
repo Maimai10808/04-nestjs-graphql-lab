@@ -19,7 +19,10 @@ export async function hashPassword(password: string): Promise<string> {
   return `${salt.toString("hex")}:${key.toString("hex")}`;
 }
 
-export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+export async function verifyPassword(
+  password: string,
+  stored: string,
+): Promise<boolean> {
   if (!/^[0-9a-f]{32}:[0-9a-f]{128}$/.test(stored)) {
     return false;
   }

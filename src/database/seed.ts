@@ -1,6 +1,10 @@
 import { AuthAccountEntity, Role } from "../auth/auth-account.entity.js";
 import { hashPassword } from "../auth/password.js";
-import { PostEntity, ProfileEntity, TagEntity } from "../users/user-relations.entity.js";
+import {
+  PostEntity,
+  ProfileEntity,
+  TagEntity,
+} from "../users/user-relations.entity.js";
 import { UserEntity } from "../users/user.entity.js";
 import dataSource from "./data-source.js";
 
@@ -30,10 +34,16 @@ await dataSource.initialize();
 
 try {
   await dataSource.transaction(async (manager) => {
-    await manager.createQueryBuilder().insert().into(UserEntity).values([
-      { id: ninaId, name: "Nina" },
-      { id: drewId, name: "Drew" },
-    ]).orIgnore().execute();
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(UserEntity)
+      .values([
+        { id: ninaId, name: "Nina" },
+        { id: drewId, name: "Drew" },
+      ])
+      .orIgnore()
+      .execute();
 
     await manager
       .createQueryBuilder()
@@ -43,18 +53,35 @@ try {
       .orIgnore()
       .execute();
 
-    await manager.createQueryBuilder().insert().into(ProfileEntity)
-      .values({ userId: ninaId, displayName: "Nina Chen" }).orIgnore().execute();
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(ProfileEntity)
+      .values({ userId: ninaId, displayName: "Nina Chen" })
+      .orIgnore()
+      .execute();
 
-    await manager.createQueryBuilder().insert().into(PostEntity).values([
-      { id: firstPostId, userId: ninaId, title: "GraphQL in NestJS" },
-      { id: secondPostId, userId: ninaId, title: "Reading from PostgreSQL" },
-    ]).orIgnore().execute();
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(PostEntity)
+      .values([
+        { id: firstPostId, userId: ninaId, title: "GraphQL in NestJS" },
+        { id: secondPostId, userId: ninaId, title: "Reading from PostgreSQL" },
+      ])
+      .orIgnore()
+      .execute();
 
-    await manager.createQueryBuilder().insert().into(TagEntity).values([
-      { id: graphqlTagId, name: "GraphQL" },
-      { id: postgresTagId, name: "PostgreSQL" },
-    ]).orIgnore().execute();
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(TagEntity)
+      .values([
+        { id: graphqlTagId, name: "GraphQL" },
+        { id: postgresTagId, name: "PostgreSQL" },
+      ])
+      .orIgnore()
+      .execute();
 
     await manager.query(
       `INSERT INTO "post_tags" ("post_id", "tag_id")

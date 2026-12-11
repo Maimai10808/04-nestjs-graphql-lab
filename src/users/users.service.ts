@@ -1,7 +1,11 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
 import type { Repository } from "typeorm";
-import { PostEntity, ProfileEntity, TagEntity } from "./user-relations.entity.js";
+import {
+  PostEntity,
+  ProfileEntity,
+  TagEntity,
+} from "./user-relations.entity.js";
 import { UserEntity } from "./user.entity.js";
 
 @Injectable()
@@ -43,7 +47,10 @@ export class UsersService {
   }
 
   findPosts(userId: string) {
-    return this.postsRepository.find({ where: { userId }, order: { id: "ASC" } });
+    return this.postsRepository.find({
+      where: { userId },
+      order: { id: "ASC" },
+    });
   }
 
   async findPostTags(postId: string) {

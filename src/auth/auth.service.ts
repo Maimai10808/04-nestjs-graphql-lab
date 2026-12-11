@@ -22,7 +22,10 @@ export class AuthService {
       where: { email },
       select: { userId: true, passwordHash: true },
     });
-    const verified = await verifyPassword(password, account?.passwordHash ?? dummyHash);
+    const verified = await verifyPassword(
+      password,
+      account?.passwordHash ?? dummyHash,
+    );
     if (!account || !verified) {
       throw new UnauthorizedException("Invalid email or password.");
     }

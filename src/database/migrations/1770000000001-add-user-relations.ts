@@ -42,6 +42,8 @@ export class AddUserRelations1770000000001 implements MigrationInterface {
   }
 
   async down(queryRunner: QueryRunner): Promise<void> {
-    await queryRunner.query('DROP TABLE "post_tags", "posts", "tags", "profiles"');
+    await queryRunner.query(
+      'DROP TABLE "post_tags", "posts", "tags", "profiles"',
+    );
   }
 }

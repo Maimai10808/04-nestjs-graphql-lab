@@ -1,4 +1,12 @@
-import { Check, Column, Entity, JoinColumn, OneToOne, PrimaryColumn, Unique } from "typeorm";
+import {
+  Check,
+  Column,
+  Entity,
+  JoinColumn,
+  OneToOne,
+  PrimaryColumn,
+  Unique,
+} from "typeorm";
 import { UserEntity } from "../users/user.entity.js";
 
 export enum Role {
@@ -10,11 +18,17 @@ export enum Role {
 @Unique("UQ_auth_accounts_email", ["email"])
 @Check("CK_auth_accounts_role", `"role" IN ('user', 'admin')`)
 export class AuthAccountEntity {
-  @PrimaryColumn("uuid", { name: "user_id", primaryKeyConstraintName: "PK_auth_accounts" })
+  @PrimaryColumn("uuid", {
+    name: "user_id",
+    primaryKeyConstraintName: "PK_auth_accounts",
+  })
   userId!: string;
 
   @OneToOne(() => UserEntity, { nullable: false, onDelete: "CASCADE" })
-  @JoinColumn({ name: "user_id", foreignKeyConstraintName: "FK_auth_accounts_user" })
+  @JoinColumn({
+    name: "user_id",
+    foreignKeyConstraintName: "FK_auth_accounts_user",
+  })
   user!: UserEntity;
 
   @Column("varchar", { length: 254 })

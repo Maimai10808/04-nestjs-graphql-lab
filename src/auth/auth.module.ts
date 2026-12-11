@@ -36,7 +36,12 @@ class AuthResolver {
         const audience = "graphql-lab";
         return {
           secret,
-          signOptions: { algorithm: "HS256", issuer, audience, expiresIn: "15m" },
+          signOptions: {
+            algorithm: "HS256",
+            issuer,
+            audience,
+            expiresIn: "15m",
+          },
           verifyOptions: { algorithms: ["HS256"], issuer, audience },
         };
       },

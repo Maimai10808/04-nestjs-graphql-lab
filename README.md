@@ -253,6 +253,10 @@ docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1
   -c "UPDATE auth_accounts SET role = 'admin' WHERE email = 'nina@example.test';"
 ```
 
+## 代码格式化
+
+在项目根目录运行 `pnpm format` 自动格式化，或运行 `pnpm format:check` 检查格式。Prettier 覆盖 TypeScript、JavaScript、JSON 和 YAML，忽略生成产物和 `pnpm-lock.yaml`。
+
 ## 每课的工作方式
 
 1. 在聊天中阅读对应的课程片段和可取得的源码，讲解请求链路，给出本课可运行代码和验收命令。

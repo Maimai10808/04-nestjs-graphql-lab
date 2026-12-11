@@ -35,7 +35,9 @@ export class GqlAuthGuard implements CanActivate {
       return true;
     }
 
-    const token = /^Bearer (\S+)$/i.exec(request.headers.authorization ?? "")?.[1];
+    const token = /^Bearer (\S+)$/i.exec(
+      request.headers.authorization ?? "",
+    )?.[1];
     if (!token) {
       throw new UnauthorizedException("Bearer token required.");
     }

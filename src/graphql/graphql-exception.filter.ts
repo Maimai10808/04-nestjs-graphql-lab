@@ -14,10 +14,16 @@ type ResolverException =
   | EntityNotFoundError
   | QueryFailedError;
 
-@Catch(BadRequestException, NotFoundException, EntityNotFoundError, QueryFailedError)
-export class GraphqlExceptionFilter
-  implements GqlExceptionFilter<ResolverException, GraphQLError>
-{
+@Catch(
+  BadRequestException,
+  NotFoundException,
+  EntityNotFoundError,
+  QueryFailedError,
+)
+export class GraphqlExceptionFilter implements GqlExceptionFilter<
+  ResolverException,
+  GraphQLError
+> {
   private readonly logger = new Logger(GraphqlExceptionFilter.name);
 
   catch(exception: ResolverException): GraphQLError {

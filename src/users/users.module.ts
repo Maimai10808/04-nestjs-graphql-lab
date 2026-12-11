@@ -7,7 +7,10 @@ import { PostsResolver, UsersResolver } from "./users.resolver.js";
 import { UsersService } from "./users.service.js";
 
 @Module({
-  imports: [AuthModule, TypeOrmModule.forFeature([UserEntity, ProfileEntity, PostEntity])],
+  imports: [
+    AuthModule,
+    TypeOrmModule.forFeature([UserEntity, ProfileEntity, PostEntity]),
+  ],
   providers: [UsersResolver, PostsResolver, UsersService],
 })
 export class UsersModule {}

@@ -1,12 +1,23 @@
 import {
-  Column, Entity, Index, JoinColumn, JoinTable, ManyToMany,
-  ManyToOne, OneToOne, PrimaryColumn, PrimaryGeneratedColumn,
+  Column,
+  Entity,
+  Index,
+  JoinColumn,
+  JoinTable,
+  ManyToMany,
+  ManyToOne,
+  OneToOne,
+  PrimaryColumn,
+  PrimaryGeneratedColumn,
 } from "typeorm";
 import { UserEntity } from "./user.entity.js";
 
 @Entity("profiles")
 export class ProfileEntity {
-  @PrimaryColumn("uuid", { name: "user_id", primaryKeyConstraintName: "PK_profiles" })
+  @PrimaryColumn("uuid", {
+    name: "user_id",
+    primaryKeyConstraintName: "PK_profiles",
+  })
   userId!: string;
 
   @OneToOne(() => UserEntity, { nullable: false, onDelete: "CASCADE" })
@@ -45,8 +56,14 @@ export class PostEntity {
   @ManyToMany(() => TagEntity)
   @JoinTable({
     name: "post_tags",
-    joinColumn: { name: "post_id", foreignKeyConstraintName: "FK_post_tags_post" },
-    inverseJoinColumn: { name: "tag_id", foreignKeyConstraintName: "FK_post_tags_tag" },
+    joinColumn: {
+      name: "post_id",
+      foreignKeyConstraintName: "FK_post_tags_post",
+    },
+    inverseJoinColumn: {
+      name: "tag_id",
+      foreignKeyConstraintName: "FK_post_tags_tag",
+    },
   })
   tags!: TagEntity[];
 }

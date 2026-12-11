@@ -5,9 +5,12 @@ import { IsString, Length } from "class-validator";
 @InputType()
 export class CreateUserInput {
   @Field(() => String)
-  @Transform(({ value }) => (typeof value === "string" ? value.trim() : value), {
-    toClassOnly: true,
-  })
+  @Transform(
+    ({ value }) => (typeof value === "string" ? value.trim() : value),
+    {
+      toClassOnly: true,
+    },
+  )
   @IsString()
   @Length(1, 100)
   name!: string;
