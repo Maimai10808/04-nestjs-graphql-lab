@@ -22,7 +22,7 @@ Sakura Dev 的上集使用 NestJS、Apollo、GraphQL Code First、TypeORM 和 Po
 
 从课程的第一个 Resolver 入手，理解 `@ObjectType` 和 `@Field` 怎样声明输出结构，`@Query` 怎样绑定查询入口，以及 Resolver 怎样调用 Service。这里的 `UsersResolver.findAll()` 对外注册为 `users` 查询，和 Autospace 的 `CompaniesResolver.myCompany()` 一样，把取数据交给 Service。 [Sakura Dev 首集源码](https://github.com/vahid-nejad/nestjs-graphql-course/tree/d1e53f21e9b032fe354aae830809548293b31d5c)
 
-第一课使用 pnpm、NestJS、TypeScript 和 Apollo 的 Code First 模式。数据由 Service 在内存中提供，第二课再接本地 PostgreSQL。
+第一课使用 pnpm、NestJS、TypeScript 和 Apollo 的 Code First 模式。提交 `612c246` 中的 Service 使用内存数据，用来观察查询字段选择和 Schema 校验。
 
 | 文件 | 职责 |
 | --- | --- |
@@ -33,18 +33,43 @@ Sakura Dev 的上集使用 NestJS、Apollo、GraphQL Code First、TypeORM 和 Po
 | `src/users/users.resolver.ts` | 声明 `users` 查询，调用 Service |
 | `src/users/users.service.ts` | 返回第一课的内存数据 |
 
-### 启动与验收
+## 第二课 · TypeORM 与 PostgreSQL
 
-使用 Node.js 24 和 pnpm 12，在项目根目录执行以下命令。服务默认监听 `http://127.0.0.1:3104`。
+`UsersService` 通过 TypeORM Repository 从 PostgreSQL 读取用户。GraphQL 的 `users { id name }` 保留原有字段和类型，`id` 的具体值变成 UUID 字符串。Entity 还把 `createdAt` 映射到数据库列 `created_at`。
+
+`db:migrate` 执行尚未记录的迁移，第一次运行会创建 `users` 表。应用启动时关闭自动同步。`db:seed` 插入 Nina 和 Drew，每个用户使用固定 ID，遇到已存在的记录就跳过，重复运行会保留已有修改。
+
+### 启动
+
+在项目根目录使用 Node.js 24、pnpm 12 和 Docker。以下命令创建一个独立的 PostgreSQL 17 容器，并为数据库分配本地端口。
 
 ```sh
+docker run --detach --rm --name graphql-lab-lesson2-db \
+  --publish 127.0.0.1::5432 \
+  --env POSTGRES_USER=lab \
+  --env POSTGRES_PASSWORD=lab \
+  --env POSTGRES_DB=graphql_lab \
+  postgres:17
+
+until docker exec graphql-lab-lesson2-db \
+  pg_isready -h 127.0.0.1 -U lab -d graphql_lab >/dev/null 2>&1; do
+  sleep 1
+done
+
+lesson_db_address="$(docker port graphql-lab-lesson2-db 5432/tcp)"
+export DATABASE_URL="postgresql://lab:lab@${lesson_db_address}/graphql_lab"
+
 pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm build
+pnpm db:migrate
+pnpm db:seed
 pnpm start
 ```
 
-另开一个终端，向 `/graphql` 发送三次 POST 请求。
+### 验证查询与持久化
+
+服务默认监听 `http://127.0.0.1:3104`。另开一个终端，向 `/graphql` 发送三次 POST 请求。
 
 ```sh
 curl -sS http://127.0.0.1:3104/graphql \
@@ -57,10 +82,26 @@ curl -sS http://127.0.0.1:3104/graphql \
 
 curl -si http://127.0.0.1:3104/graphql \
   -H 'Content-Type: application/json' \
-  --data '{"query":"{ users { unknownField } }"}'
+  --data '{"query":"{ users { createdAt } }"}'
 ```
 
-前两个请求实测返回 HTTP 200，各自只包含查询选中的字段。第三个请求在 Schema 校验阶段被拒绝，实测返回 HTTP 400 和 `GRAPHQL_VALIDATION_FAILED`。
+前两个请求实测返回 HTTP 200，各自只包含查询选中的字段。第三个请求在 Schema 校验阶段返回 HTTP 400 和 `GRAPHQL_VALIDATION_FAILED`。
+
+直接在演示库修改 Nina 的名字，确认表中有两条记录。
+
+```sh
+docker exec graphql-lab-lesson2-db \
+  psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
+  -c "UPDATE users SET name = 'Nina updated'
+      WHERE id = '00000000-0000-4000-8000-000000000001';"
+
+docker exec graphql-lab-lesson2-db \
+  psql -U lab -d graphql_lab -Atc "SELECT count(*) FROM users;"
+```
+
+回到第一个终端，按 `Ctrl+C` 停止 Nest，保留数据库容器。在同一个终端重跑 `pnpm db:migrate`、`pnpm db:seed` 和 `pnpm start`。迁移应报告没有待执行的版本，再查 `users { id name }` 应读到 `Nina updated`，总行数仍为两行。
+
+练习结束后，停止 Nest，再执行 `docker stop graphql-lab-lesson2-db` 清理本次的临时数据库。
 
 ## 每课的工作方式
 
@@ -68,4 +109,4 @@ curl -si http://127.0.0.1:3104/graphql \
 2. 收到落地指令后，在本目录实现本课并跑验收。
 3. 收到提交指令后，检查本课改动，独立提交，再进入下一课。
 
-第一课已落地，类型检查、构建及三项 HTTP 验收均通过。
+第二课已落地，类型检查、构建、迁移重跑、Seed 重跑、GraphQL 查询及 API 重启后的数据持久化均已在 PostgreSQL 17 上验证。

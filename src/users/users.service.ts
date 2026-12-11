@@ -1,11 +1,16 @@
 import { Injectable } from "@nestjs/common";
+import { InjectRepository } from "@nestjs/typeorm";
+import type { Repository } from "typeorm";
+import { UserEntity } from "./user.entity.js";
 
 @Injectable()
 export class UsersService {
-  findAll() {
-    return [
-      { id: "1", name: "Nina" },
-      { id: "2", name: "Drew" },
-    ];
+  constructor(
+    @InjectRepository(UserEntity)
+    private readonly usersRepository: Repository<UserEntity>,
+  ) {}
+
+  findAll(): Promise<UserEntity[]> {
+    return this.usersRepository.find({ order: { id: "ASC" } });
   }
 }
