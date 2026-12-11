@@ -1,6 +1,8 @@
 import type { DataSourceOptions } from "typeorm";
+import { PostEntity, ProfileEntity, TagEntity } from "../users/user-relations.entity.js";
 import { UserEntity } from "../users/user.entity.js";
 import { CreateUsers1770000000000 } from "./migrations/1770000000000-create-users.js";
+import { AddUserRelations1770000000001 } from "./migrations/1770000000001-add-user-relations.js";
 
 export function databaseOptions(): DataSourceOptions {
   const url = process.env.DATABASE_URL;
@@ -11,11 +13,12 @@ export function databaseOptions(): DataSourceOptions {
   return {
     type: "postgres",
     url,
-    entities: [UserEntity],
-    migrations: [CreateUsers1770000000000],
+    entities: [UserEntity, ProfileEntity, PostEntity, TagEntity],
+    migrations: [CreateUsers1770000000000, AddUserRelations1770000000001],
     migrationsTableName: "typeorm_migrations",
     synchronize: false,
     migrationsRun: false,
+    logging: process.env.DB_LOG_QUERIES === "1" ? ["query"] : false,
     uuidExtension: "pgcrypto",
     installExtensions: false,
   };

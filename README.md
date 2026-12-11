@@ -103,6 +103,41 @@ docker exec graphql-lab-lesson2-db \
 
 练习结束后，停止 Nest，再执行 `docker stop graphql-lab-lesson2-db` 清理本次的临时数据库。
 
+## 第三课 · 关联与字段解析
+
+一个用户最多有一份资料，可以写多篇文章。文章和标签通过 `post_tags` 建立多对多关系。GraphQL 的 `@ResolveField()` 声明如何读取关联字段，`@Parent()` 提供上一层用户或文章的 ID。只有请求了对应的关联字段，GraphQL 才会执行其 Resolver。
+
+沿用第二课的 Docker 启动和 `DATABASE_URL` 配置。若 Nest 正在运行，先停止它并保留数据库。在项目根目录执行以下命令，让应用输出 SQL 日志。
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm db:migrate
+pnpm db:seed
+DB_LOG_QUERIES=1 pnpm start
+```
+
+另开一个终端，依次发送基础查询和嵌套查询。
+
+```sh
+curl -sS http://127.0.0.1:3104/graphql \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ users { id name } }"}'
+
+curl -sS http://127.0.0.1:3104/graphql \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"{ users { name profile { displayName } posts { title tags { name } } } }"}'
+```
+
+在新库运行 Seed 后，基础查询应返回 Nina 和 Drew。嵌套查询应得到以下关联数据。
+
+| 用户 | 资料 | 文章与标签 |
+| --- | --- | --- |
+| Nina | `Nina Chen` | `GraphQL in NestJS` 有 `GraphQL`、`PostgreSQL` 两个标签，`Reading from PostgreSQL` 有 `PostgreSQL` 标签 |
+| Drew | `null` | `[]` |
+
+观察两次请求各自产生的 SQL。基础查询只读 `users` 一次。用这组种子数据查询上面的嵌套字段时，实测执行 7 条 SELECT，包括 1 条用户查询、2 条资料查询、2 条文章查询和 2 条标签查询。数据量增加时，逐条读取关联会产生 N+1 查询，后面的课程会练习批量读取。
+
 ## 每课的工作方式
 
 1. 在聊天中阅读对应的课程片段和可取得的源码，讲解请求链路，给出本课可运行代码和验收命令。
@@ -110,3 +145,5 @@ docker exec graphql-lab-lesson2-db \
 3. 收到提交指令后，检查本课改动，独立提交，再进入下一课。
 
 第二课已落地，类型检查、构建、迁移重跑、Seed 重跑、GraphQL 查询及 API 重启后的数据持久化均已在 PostgreSQL 17 上验证。
+
+第三课已在独立的 PostgreSQL 17 上验证，覆盖从第二课升级、重复 Seed、GraphQL 关联查询以及回滚第三课迁移后保留用户记录。
