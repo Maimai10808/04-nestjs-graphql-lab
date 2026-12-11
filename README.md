@@ -167,7 +167,41 @@ lesson_graphql "$lesson_remove" "$lesson_user_id"
 lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byron" }) { id name } }' "$lesson_user_id"
 ```
 
-创建应返回 `Ada Lovelace`。空更新和 `null` 应返回 `errors`，随后有效更新应返回 `Ada Byron`。首次删除应返回 `true`，重复删除应返回 `false`。最后一次更新针对已删除的用户，Service 抛出 `NotFoundException`，当前 Apollo 响应中的 `extensions.code` 为 `INTERNAL_SERVER_ERROR`。第五课会处理这个错误码的映射。
+创建应返回 `Ada Lovelace`。空更新和 `null` 应返回 `errors`，随后有效更新应返回 `Ada Byron`。首次删除应返回 `true`，重复删除应返回 `false`。最后一次更新时，Service 会抛出 `NotFoundException`。第四课版本的默认错误码为 `INTERNAL_SERVER_ERROR`，第五课将此异常映射为 `NOT_FOUND`。
+
+## 第五课 · GraphQL 错误处理
+
+沿用第二课的数据库启动与种子数据，重新构建并启动 Nest。收到 GraphQL 响应时，结合 HTTP 状态、`errors[].extensions.code` 和 `data` 判断结果。这些错误在本项目中的响应如下。
+
+| 场景 | HTTP | `extensions.code` |
+| --- | --- | --- |
+| 查询语法不完整 | 400 | `GRAPHQL_PARSE_FAILED` |
+| 查询 Schema 中未声明的字段 | 400 | `GRAPHQL_VALIDATION_FAILED` |
+| 变量 `input` 省略必填的 `name` | 400 | `BAD_USER_INPUT` |
+| 名字为空白、UUID 无效或更新内容为空 | 200 | `BAD_REQUEST` |
+| 更新不存在的用户 | 200 | `NOT_FOUND` |
+| PostgreSQL 查询失败 | 200 | `INTERNAL_SERVER_ERROR` |
+
+在第四课定义的 `lesson_graphql` 函数所在的终端运行以下请求。单独的 curl 示例传入 `input` 变量，以观察变量校验。
+
+```sh
+lesson_graphql '{ users {'
+lesson_graphql '{ users { unknownField } }'
+
+curl -si http://127.0.0.1:3104/graphql \
+  -H 'Content-Type: application/json' \
+  --data '{"query":"mutation($input: CreateUserInput!) { createUser(input: $input) { id } }","variables":{"input":{}}}'
+
+lesson_graphql 'mutation { createUser(input: { name: "   " }) { id } }'
+lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada" }) { id } }' \
+  '00000000-0000-4000-8000-000000000099'
+```
+
+前三类错误由 GraphQL 在执行操作前处理。进入 Nest 的执行流程后，Exception Filter 会把参数校验和业务异常转成 GraphQL 错误。DTO 校验的具体原因可以通过 `extensions.details` 查看。
+
+`errors[].path` 标出执行失败的位置。例如 `["users", 0, "profile"]` 指向第一条用户记录的资料字段。该字段允许为空，所以资料查询失败时，响应仍可返回用户姓名，出错的 `profile` 为 `null`，同时带有 `errors`。如果根字段 `users` 查询失败，由于它不可为空，响应的 `data` 为 `null`。
+
+数据库错误统一返回 `Internal server error.`。过滤器在服务端记录 SQLSTATE，客户端错误体保留路径和错误码，并省略 SQL 文本、参数和堆栈。
 
 ## 每课的工作方式
 
@@ -180,3 +214,5 @@ lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byr
 第三课已在独立的 PostgreSQL 17 上验证，覆盖从第二课升级、重复 Seed、GraphQL 关联查询以及回滚第三课迁移后保留用户记录。
 
 第四课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了创建、更新、删除和重复删除。输入校验覆盖缺失名字、空白、超长、空更新、显式 `null`、无效 UUID 和未声明字段。也验证了更新不存在的用户时的错误响应，以及删除用户时级联清理资料、文章和文章标签关联。
+
+第五课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了错误码映射、数据库错误脱敏、字段失败时返回部分数据，以及数据库恢复后无需重启即可继续查询。
