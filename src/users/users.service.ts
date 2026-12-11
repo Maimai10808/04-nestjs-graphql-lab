@@ -1,11 +1,7 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
 import { InjectRepository } from "@nestjs/typeorm";
-import type { Repository } from "typeorm";
-import {
-  PostEntity,
-  ProfileEntity,
-  TagEntity,
-} from "./user-relations.entity.js";
+import { In, MoreThan, type Repository } from "typeorm";
+import { PostEntity, ProfileEntity } from "./user-relations.entity.js";
 import { UserEntity } from "./user.entity.js";
 
 @Injectable()
@@ -21,6 +17,19 @@ export class UsersService {
 
   findAll() {
     return this.usersRepository.find({ order: { id: "ASC" } });
+  }
+
+  async findPage(first: number, after?: string) {
+    const rows = await this.usersRepository.find({
+      where: after ? { id: MoreThan(after) } : {},
+      order: { id: "ASC" },
+      take: first + 1,
+    });
+
+    return {
+      items: rows.slice(0, first),
+      nextCursor: rows.length > first ? rows[first - 1].id : null,
+    };
   }
 
   async create(name: string) {
@@ -42,24 +51,22 @@ export class UsersService {
     return result.affected === 1;
   }
 
-  findProfile(userId: string) {
-    return this.profilesRepository.findOneBy({ userId });
+  findProfiles(userIds: readonly string[]) {
+    return this.profilesRepository.findBy({ userId: In(userIds) });
   }
 
-  findPosts(userId: string) {
+  findPostsByUserIds(userIds: readonly string[]) {
     return this.postsRepository.find({
-      where: { userId },
+      where: { userId: In(userIds) },
       order: { id: "ASC" },
     });
   }
 
-  async findPostTags(postId: string) {
-    const tags = await this.postsRepository
-      .createQueryBuilder()
-      .relation(PostEntity, "tags")
-      .of(postId)
-      .loadMany<TagEntity>();
-
-    return tags.sort((left, right) => left.id.localeCompare(right.id));
+  findPostsWithTags(postIds: readonly string[]) {
+    return this.postsRepository.find({
+      where: { id: In(postIds) },
+      relations: { tags: true },
+      order: { tags: { id: "ASC" } },
+    });
   }
 }

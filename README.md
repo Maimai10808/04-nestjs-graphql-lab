@@ -253,6 +253,32 @@ docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1
   -c "UPDATE auth_accounts SET role = 'admin' WHERE email = 'nina@example.test';"
 ```
 
+## 第七课 · 分页、查询次数和端到端测试
+
+`usersPage(first, after)` 需要 Bearer 令牌，`USER` 和 `ADMIN` 都可以查询。结果按用户 UUID 升序排列，`first` 默认 10，范围为 1 到 50。服务多取一条记录来判断还有没有下一页。有下一页时，`nextCursor` 为当前页最后一条记录的 ID，下一次把它传给 `after`。末页和空页的 `nextCursor` 为 `null`。
+
+按第六课获取 Drew 的令牌，使用第四课的函数逐页请求。
+
+```sh
+lesson_token="$drew_token" lesson_graphql '{ usersPage(first: 1) { items { id name } nextCursor } }'
+lesson_token="$drew_token" lesson_graphql 'query($id: ID!) { usersPage(first: 1, after: $id) { items { id name } nextCursor } }' \
+  '替换成第一页的 nextCursor'
+```
+
+三个 DataLoader 分别按用户 ID 批量查资料和文章，按文章 ID 批量查标签。它们在一次 GraphQL 请求内合并同类查询，同一个 ID 通过别名重复读取时可以共享结果。下一次请求会创建新的 Loader。
+
+### 运行 E2E 并查看 SQL
+
+按第二课的启动步骤创建一个新 PostgreSQL 容器，配置 `DATABASE_URL` 和 `JWT_SECRET`，运行安装、构建、迁移和 `pnpm db:seed`。在第一个终端以 `DB_LOG_QUERIES=1 pnpm start` 启动 API，另开终端从项目根目录运行测试。
+
+```sh
+pnpm test:e2e
+```
+
+测试登录种子账号，对真实 API 检查分页边界、认证和参数校验，以及嵌套字段、重复标签和空关联。默认请求 `http://127.0.0.1:3104/graphql`。如果 API 使用 `PORT=3105` 启动，可运行 `TEST_GRAPHQL_URL=http://127.0.0.1:3105/graphql pnpm test:e2e`。
+
+观察第三课相同的 `users` 嵌套查询时，只统计该次请求的 SELECT。用同一套种子数据对比第六课基线与当前实现，业务查询实测从 7 条降到 4 条，认证查询均为 2 条。查询相同的分页数据时也是 4 条业务查询和 2 条认证查询。
+
 ## 代码格式化
 
 在项目根目录运行 `pnpm format` 自动格式化，或运行 `pnpm format:check` 检查格式。Prettier 覆盖 TypeScript、JavaScript、JSON 和 YAML，忽略生成产物和 `pnpm-lock.yaml`。
@@ -272,3 +298,5 @@ docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1
 第五课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了错误码映射、数据库错误脱敏、字段失败时返回部分数据，以及数据库恢复后无需重启即可继续查询。
 
 第六课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了迁移升级、Seed 重跑、账号登录、令牌校验和角色授权。数据库角色变更会立即影响已有令牌的权限，删除用户后原令牌也会失去访问权限。
+
+第七课通过格式检查、类型检查和构建，独立 PostgreSQL 17.12 上的 3 项 E2E 均通过。SQL 日志也验证了别名复用同一条标签查询，以及再次发送 HTTP 请求时会创建新的 Loader。
