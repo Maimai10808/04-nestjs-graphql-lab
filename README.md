@@ -58,6 +58,7 @@ done
 
 lesson_db_address="$(docker port graphql-lab-lesson2-db 5432/tcp)"
 export DATABASE_URL="postgresql://lab:lab@${lesson_db_address}/graphql_lab"
+export JWT_SECRET="${JWT_SECRET:-$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')}"
 
 pnpm install --frozen-lockfile
 pnpm typecheck
@@ -69,7 +70,7 @@ pnpm start
 
 ### 验证查询与持久化
 
-服务默认监听 `http://127.0.0.1:3104`。另开一个终端，向 `/graphql` 发送三次 POST 请求。
+服务默认监听 `http://127.0.0.1:3104`。以下请求是第二课的匿名查询示例。用当前版本复验时，先按第六课登录，再为请求添加 `-H "Authorization: Bearer $lesson_token"`。
 
 ```sh
 curl -sS http://127.0.0.1:3104/graphql \
@@ -107,7 +108,7 @@ docker exec graphql-lab-lesson2-db \
 
 一个用户最多有一份资料，可以写多篇文章。文章和标签通过 `post_tags` 建立多对多关系。GraphQL 的 `@ResolveField()` 声明如何读取关联字段，`@Parent()` 提供上一层用户或文章的 ID。只有请求了对应的关联字段，GraphQL 才会执行其 Resolver。
 
-沿用第二课的 Docker 启动和 `DATABASE_URL` 配置。若 Nest 正在运行，先停止它并保留数据库。在项目根目录执行以下命令，让应用输出 SQL 日志。
+沿用第二课的 Docker 启动和环境变量配置。若 Nest 正在运行，先停止它并保留数据库。在项目根目录执行以下命令，让应用输出 SQL 日志。
 
 ```sh
 pnpm typecheck
@@ -117,7 +118,7 @@ pnpm db:seed
 DB_LOG_QUERIES=1 pnpm start
 ```
 
-另开一个终端，依次发送基础查询和嵌套查询。
+另开一个终端，依次发送基础查询和嵌套查询。以下是第三课的匿名请求，用当前版本复验时按第六课添加 Bearer 请求头。
 
 ```sh
 curl -sS http://127.0.0.1:3104/graphql \
@@ -136,21 +137,23 @@ curl -sS http://127.0.0.1:3104/graphql \
 | Nina | `Nina Chen` | `GraphQL in NestJS` 有 `GraphQL`、`PostgreSQL` 两个标签，`Reading from PostgreSQL` 有 `PostgreSQL` 标签 |
 | Drew | `null` | `[]` |
 
-观察两次请求各自产生的 SQL。基础查询只读 `users` 一次。用这组种子数据查询上面的嵌套字段时，实测执行 7 条 SELECT，包括 1 条用户查询、2 条资料查询、2 条文章查询和 2 条标签查询。数据量增加时，逐条读取关联会产生 N+1 查询，后面的课程会练习批量读取。
+观察两次请求各自产生的 SQL。第三课版本的基础查询读取 `users` 一次。用这组种子数据查询上面的嵌套字段时，实测执行 7 条 SELECT，包括 1 条用户查询、2 条资料查询、2 条文章查询和 2 条标签查询。第六课版本还会查询认证账号。数据量增加时，逐条读取关联会产生 N+1 查询，后面的课程会练习批量读取。
 
 ## 第四课 · Mutation 与输入校验
 
-`createUser`、`updateUser` 和 `removeUser` 由 TypeORM 写入 PostgreSQL。沿用第二课的 Docker 和 `DATABASE_URL` 配置。在现有练习库上继续时，停止 Nest，再执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm db:migrate` 和 `pnpm start`。
+`createUser`、`updateUser` 和 `removeUser` 由 TypeORM 写入 PostgreSQL。沿用第二课的 Docker 和环境变量配置。在现有练习库上继续时，停止 Nest，再执行 `pnpm install --frozen-lockfile`、`pnpm typecheck`、`pnpm build`、`pnpm db:migrate`、`pnpm db:seed` 和 `pnpm start`。
 
 `CreateUserInput` 会先去掉名字首尾的空白，再校验是否为 1 到 100 个字符。`UpdateUserInput` 用 `PartialType` 将字段设为可省略。当前只有 `name` 可以修改，所以空对象由 Resolver 拒绝，显式的 `null` 由 `ValidationPipe` 拒绝。更新和删除的 `id` 必须是 UUID v4。
 
-另开终端定义一个发送 GraphQL 请求的函数。创建成功后，复制返回的 `id` 用于后续验证。
+另开终端定义一个发送 GraphQL 请求的函数。第四课版本允许匿名调用，用当前版本复验时，把第六课取得的管理员令牌赋给 `lesson_token`。创建成功后，复制返回的 `id` 用于后续验证。
 
 ```sh
 lesson_graphql() {
   node -e 'const [query, id] = process.argv.slice(1); console.log(JSON.stringify({ query, variables: { id } }));' "$@" |
     curl -sS http://127.0.0.1:3104/graphql \
-      -H 'Content-Type: application/json' --data-binary @-
+      -H 'Content-Type: application/json' \
+      -H "Authorization:${lesson_token:+ Bearer $lesson_token}" \
+      --data-binary @-
   printf '\n'
 }
 
@@ -182,7 +185,7 @@ lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada Byr
 | 更新不存在的用户 | 200 | `NOT_FOUND` |
 | PostgreSQL 查询失败 | 200 | `INTERNAL_SERVER_ERROR` |
 
-在第四课定义的 `lesson_graphql` 函数所在的终端运行以下请求。单独的 curl 示例传入 `input` 变量，以观察变量校验。
+在第四课定义的 `lesson_graphql` 函数所在的终端运行以下请求。用当前版本复验时，给 `lesson_token` 设置管理员令牌，让 Mutation 通过角色校验。单独的 curl 示例传入 `input` 变量，以观察变量校验。
 
 ```sh
 lesson_graphql '{ users {'
@@ -203,6 +206,53 @@ lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada" })
 
 数据库错误统一返回 `Internal server error.`。过滤器在服务端记录 SQLSTATE，客户端错误体保留路径和错误码，并省略 SQL 文本、参数和堆栈。
 
+## 第六课 · 认证与角色授权
+
+沿用第二课的 Docker 和环境变量配置。已有练习库可以继续使用，先停止 Nest，然后运行构建、迁移和 Seed。`JWT_SECRET` 至少需要 32 字节，用同一个密钥重启时可以继续使用尚未过期的令牌。
+
+```sh
+export JWT_SECRET="${JWT_SECRET:-$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')}"
+pnpm install --frozen-lockfile
+pnpm build
+pnpm db:migrate
+pnpm db:seed
+pnpm start
+```
+
+迁移创建 `auth_accounts`，Seed 为 Nina 和 Drew 添加演示账号，数据库保存密码哈希。用第四课的 `lesson_graphql` 函数分别登录，取响应中的 `data.login.accessToken`。
+
+```sh
+lesson_graphql 'mutation { login(input: { email: "nina@example.test", password: "Nina-Lab-Password-06" }) { accessToken } }'
+lesson_graphql 'mutation { login(input: { email: "drew@example.test", password: "Drew-Lab-Password-06" }) { accessToken } }'
+
+nina_token='替换成 Nina 的 accessToken'
+drew_token='替换成 Drew 的 accessToken'
+lesson_token="$nina_token" lesson_graphql '{ me { id name role } }'
+lesson_token="$drew_token" lesson_graphql '{ me { id name role } }'
+lesson_token="$drew_token" lesson_graphql '{ users { id name profile { displayName } } }'
+```
+
+Nina 的角色是 `ADMIN`，Drew 的角色是 `USER`。两个角色都能查询 `me` 和 `users`。设置 `lesson_token="$nina_token"` 后可复用第四课的创建、更新和删除示例。同样的操作用 Drew 的令牌会返回 `FORBIDDEN`。
+
+| 场景 | `errors[].extensions.code` |
+| --- | --- |
+| 邮箱或密码错误 | `UNAUTHENTICATED` |
+| 受保护的操作缺少 Bearer 令牌，或令牌无效、已过期 | `UNAUTHENTICATED` |
+| 登录正常，角色权限不足 | `FORBIDDEN` |
+
+执行 `lesson_token="" lesson_graphql '{ me { id } }'` 可验证缺少令牌。令牌有效期为 15 分钟，过期后重发查询也会收到 `UNAUTHENTICATED`。这些错误出现在 HTTP 200 响应的 `errors` 数组中。
+
+Guard 在每次请求中用 JWT 的 `sub` 从数据库读取当前账号和角色。在临时练习库运行以下命令把 Nina 降为 `user`，然后用原令牌查询 `me` 和尝试创建用户。预期角色变为 `USER`，创建返回 `FORBIDDEN`。验证完成后把角色恢复为 `admin`。
+
+```sh
+docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
+  -c "UPDATE auth_accounts SET role = 'user' WHERE email = 'nina@example.test';"
+lesson_token="$nina_token" lesson_graphql '{ me { id name role } }'
+lesson_token="$nina_token" lesson_graphql 'mutation { createUser(input: { name: "Ada" }) { id } }'
+docker exec graphql-lab-lesson2-db psql -U lab -d graphql_lab -v ON_ERROR_STOP=1 \
+  -c "UPDATE auth_accounts SET role = 'admin' WHERE email = 'nina@example.test';"
+```
+
 ## 每课的工作方式
 
 1. 在聊天中阅读对应的课程片段和可取得的源码，讲解请求链路，给出本课可运行代码和验收命令。
@@ -216,3 +266,5 @@ lesson_graphql 'mutation($id: ID!) { updateUser(id: $id, input: { name: "Ada" })
 第四课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了创建、更新、删除和重复删除。输入校验覆盖缺失名字、空白、超长、空更新、显式 `null`、无效 UUID 和未声明字段。也验证了更新不存在的用户时的错误响应，以及删除用户时级联清理资料、文章和文章标签关联。
 
 第五课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了错误码映射、数据库错误脱敏、字段失败时返回部分数据，以及数据库恢复后无需重启即可继续查询。
+
+第六课通过类型检查和构建，并在独立的 PostgreSQL 17.12 上验证了迁移升级、Seed 重跑、账号登录、令牌校验和角色授权。数据库角色变更会立即影响已有令牌的权限，删除用户后原令牌也会失去访问权限。

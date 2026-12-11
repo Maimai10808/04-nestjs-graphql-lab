@@ -1,3 +1,5 @@
+import { AuthAccountEntity, Role } from "../auth/auth-account.entity.js";
+import { hashPassword } from "../auth/password.js";
 import { PostEntity, ProfileEntity, TagEntity } from "../users/user-relations.entity.js";
 import { UserEntity } from "../users/user.entity.js";
 import dataSource from "./data-source.js";
@@ -9,6 +11,21 @@ const secondPostId = "00000000-0000-4000-8000-000000000012";
 const graphqlTagId = "00000000-0000-4000-8000-000000000021";
 const postgresTagId = "00000000-0000-4000-8000-000000000022";
 
+const demoAccounts = [
+  {
+    userId: ninaId,
+    email: "nina@example.test",
+    role: Role.ADMIN,
+    passwordHash: await hashPassword("Nina-Lab-Password-06"),
+  },
+  {
+    userId: drewId,
+    email: "drew@example.test",
+    role: Role.USER,
+    passwordHash: await hashPassword("Drew-Lab-Password-06"),
+  },
+];
+
 await dataSource.initialize();
 
 try {
@@ -17,6 +34,14 @@ try {
       { id: ninaId, name: "Nina" },
       { id: drewId, name: "Drew" },
     ]).orIgnore().execute();
+
+    await manager
+      .createQueryBuilder()
+      .insert()
+      .into(AuthAccountEntity)
+      .values(demoAccounts)
+      .orIgnore()
+      .execute();
 
     await manager.createQueryBuilder().insert().into(ProfileEntity)
       .values({ userId: ninaId, displayName: "Nina Chen" }).orIgnore().execute();

@@ -1,4 +1,4 @@
-import { BadRequestException, ParseUUIDPipe } from "@nestjs/common";
+import { BadRequestException, ParseUUIDPipe, UseGuards } from "@nestjs/common";
 import {
   Args,
   ID,
@@ -8,11 +8,14 @@ import {
   ResolveField,
   Resolver,
 } from "@nestjs/graphql";
+import { Role } from "../auth/auth-account.entity.js";
+import { GqlAuthGuard, GqlRolesGuard, Roles } from "../auth/auth.guards.js";
 import { CreateUserInput, UpdateUserInput } from "./user.input.js";
 import { Post, Profile, Tag, User } from "./user.model.js";
 import { UsersService } from "./users.service.js";
 
 @Resolver(() => User)
+@UseGuards(GqlAuthGuard, GqlRolesGuard)
 export class UsersResolver {
   constructor(private readonly usersService: UsersService) {}
 
@@ -23,11 +26,13 @@ export class UsersResolver {
   }
 
   @Mutation(() => User)
+  @Roles(Role.ADMIN)
   createUser(@Args("input") input: CreateUserInput) {
     return this.usersService.create(input.name);
   }
 
   @Mutation(() => User)
+  @Roles(Role.ADMIN)
   updateUser(
     @Args("id", { type: () => ID }, new ParseUUIDPipe({ version: "4" }))
     id: string,
@@ -41,6 +46,7 @@ export class UsersResolver {
   }
 
   @Mutation(() => Boolean)
+  @Roles(Role.ADMIN)
   removeUser(
     @Args("id", { type: () => ID }, new ParseUUIDPipe({ version: "4" }))
     id: string,

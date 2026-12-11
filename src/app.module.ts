@@ -3,6 +3,8 @@ import { Module } from "@nestjs/common";
 import { APP_FILTER } from "@nestjs/core";
 import { GraphQLModule } from "@nestjs/graphql";
 import { TypeOrmModule } from "@nestjs/typeorm";
+import type { AuthContext } from "./auth/auth.model.js";
+import { AuthModule } from "./auth/auth.module.js";
 import { databaseOptions } from "./database/options.js";
 import { GraphqlExceptionFilter } from "./graphql/graphql-exception.filter.js";
 import { UsersModule } from "./users/users.module.js";
@@ -14,6 +16,7 @@ import { UsersModule } from "./users/users.module.js";
       driver: ApolloDriver,
       path: "/graphql",
       autoSchemaFile: true,
+      context: ({ req }: AuthContext) => ({ req }),
       fieldResolverEnhancers: ["filters"],
       includeStacktraceInErrorResponses: false,
       formatError: (error) => {
@@ -29,6 +32,7 @@ import { UsersModule } from "./users/users.module.js";
         };
       },
     }),
+    AuthModule,
     UsersModule,
   ],
   providers: [{ provide: APP_FILTER, useClass: GraphqlExceptionFilter }],
